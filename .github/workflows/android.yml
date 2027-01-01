@@ -29,11 +29,47 @@ jobs:
           cache: gradle
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+      - name: Prepare release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64 secret"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Missing ANDROID_KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS secret"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD secret"; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-signing.jks"
+          chmod 600 "$RUNNER_TEMP/release-signing.jks"
       - name: Compile with Gradle
         run: ./gradlew assembleRelease
-      - name: Archive APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release-signing.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Archive arm64-v8a APK
         uses: actions/upload-artifact@v4
         with:
           name: OCR-arm64-v8a-release-${{ github.sha }}
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/*-arm64-v8a-release.apk
+          if-no-files-found: error
+      - name: Archive armeabi-v7a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OCR-armeabi-v7a-release-${{ github.sha }}
+          path: app/build/outputs/apk/release/*-armeabi-v7a-release.apk
+          if-no-files-found: error
+      - name: Archive x86 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OCR-x86-release-${{ github.sha }}
+          path: app/build/outputs/apk/release/*-x86-release.apk
+          if-no-files-found: error
+      - name: Archive x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OCR-x86_64-release-${{ github.sha }}
+          path: app/build/outputs/apk/release/*-x86_64-release.apk
           if-no-files-found: error
