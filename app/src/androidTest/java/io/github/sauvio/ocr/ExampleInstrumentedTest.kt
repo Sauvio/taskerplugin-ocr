@@ -19,6 +19,8 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("io.github.sauvio.ocr", appContext.packageName)
+        // The debug build adds a ".dev" application id suffix so it can sit next to the released app,
+        // so the package can only be checked as a prefix.
+        assertTrue(appContext.packageName, appContext.packageName.startsWith("io.github.sauvio.ocr"))
     }
 }

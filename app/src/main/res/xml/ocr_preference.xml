@@ -3,39 +3,51 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="@bool/default_tile_image"
+        android:key="@string/key_tile_image"
+        android:title="@string/tile_image_title"
+        android:summary="@string/tile_image_summary"
+        app:iconSpaceReserved="false"/>
+    <SwitchPreference
+        android:defaultValue="@bool/default_recognize_latin"
+        android:key="@string/key_recognize_latin"
+        android:title="@string/recognize_latin_title"
+        android:summary="@string/recognize_latin_summary"
+        app:iconSpaceReserved="false"/>
+    <SwitchPreference
+        android:defaultValue="@bool/default_grayscale"
         android:key="@string/key_grayscale"
         android:title="@string/grayscale_title"
         android:summary="@string/grayscale_summary"
         app:iconSpaceReserved="false"/>
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="@bool/default_contrast"
         android:key="@string/key_contrast"
         android:title="@string/perform_contrast"
         app:summary="@string/contrast_summary"
         app:dependency="@string/key_grayscale"
         app:iconSpaceReserved="false"/>
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="@bool/default_un_sharp_masking"
         android:key="@string/key_un_sharp_masking"
         android:title="@string/un_sharp_masking"
         app:summary="@string/un_sharp_masking_summary"
         app:iconSpaceReserved="false"/>
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="@bool/default_otsu_threshold"
         android:key="@string/key_otsu_threshold"
         android:title="@string/otsu_threshold"
         app:summary="@string/otsu_summary"
         app:dependency="@string/key_grayscale"
         app:iconSpaceReserved="false"/>
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="@bool/default_find_skew_and_deskew"
         android:key="@string/key_find_skew_and_deskew"
         android:title="@string/deskew_image"
         app:summary="@string/deskew_summary"
         app:iconSpaceReserved="false"/>
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="@bool/default_adaptive_threshold"
         android:key="@string/key_adaptive_threshold"
         android:title="@string/adaptive_threshold_title"
         app:summary="@string/adaptive_summary"
@@ -47,7 +59,7 @@
         app:dependency="@string/key_adaptive_threshold"
         app:iconSpaceReserved="false"/>
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="@bool/default_persist_data"
         android:key="@string/key_persist_data"
         android:title="@string/persist_data_title"
         app:summary="@string/persist_data_summary"

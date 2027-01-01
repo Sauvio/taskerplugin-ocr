@@ -14,10 +14,22 @@ class Constants {
         const val KEY_FIND_SKEW_AND_DESKEW = "deskew_img"
         const val KEY_ADAPTIVE_THRESHOLD = "adaptive_threshold"
         const val KEY_PERSIST_DATA = "persist_data"
-        const val VALUE_ADAPTIVE_THRESHOLD_MAX_VALUE_DEFAULT = "200.0"
-        const val VALUE_ADAPTIVE_THRESHOLD_METHOD_DEFAULT = "0"
-        const val VALUE_ADAPTIVE_THRESHOLD_TYPE_DEFAULT = "0"
-        const val VALUE_ADAPTIVE_THRESHOLD_BLOCK_SIZE_DEFAULT = "25"
-        const val VALUE_ADAPTIVE_THRESHOLD_MEAN_DEFAULT = "10.0"
+        const val KEY_TILE_IMAGE = "tile_image"
+        const val KEY_RECOGNIZE_LATIN = "recognize_latin"
+
+        // Tiling geometry. Not exposed in the settings screen on purpose: picking a good value
+        // needs an A/B run on real screenshots, and a wrong one silently costs recall. 1080 keeps a
+        // phone-width screenshot at its native scale; 20% overlap lets TextMerger recover any line
+        // the borders cut.
+        const val TILE_SIZE_PX = 1080
+        const val TILE_OVERLAP_PERCENT = 20
+
+        /** Upper bound on recognizer invocations per image, whichever model set is enabled. */
+        const val TILE_MAX_COUNT = 12
+
+        // Default values are intentionally absent from this class. They are declared once as
+        // resources so the preference screens and the preprocessing code cannot drift apart:
+        //   R.bool.default_*                      res/values/bools.xml
+        //   R.string.value_adaptive_threshold_*   res/values/strings.xml
     }
 }

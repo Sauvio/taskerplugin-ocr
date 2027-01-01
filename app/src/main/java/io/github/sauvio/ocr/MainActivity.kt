@@ -16,12 +16,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.google.mlkit.vision.text.Text
 import io.github.sauvio.ocr.tasker.AnalyzeResult
 import io.github.sauvio.ocr.tasker.Analyzer
-import io.github.sauvio.ocr.tasker.ChineseRecognizer
 import io.github.sauvio.ocr.tasker.CustomImageView
 import io.github.sauvio.ocr.tasker.GraphicOverlay
+import io.github.sauvio.ocr.tasker.OcrText
 import io.github.sauvio.ocr.tasker.TextGraphic
 import io.github.sauvio.ocr.tasker.TextRecognitionAnalyzer
 import io.github.sauvio.ocr.utils.BitmapUtils
@@ -33,7 +32,7 @@ import org.opencv.android.OpenCVLoader
 
 class MainActivity : AppCompatActivity() {
     private val TAG = "MainActivity"
-    private var mOnAnalyzeListener: Analyzer.OnAnalyzeListener<AnalyzeResult<Text?>>? = null
+    private var mOnAnalyzeListener: Analyzer.OnAnalyzeListener<AnalyzeResult<OcrText?>>? = null
     private var mOnDrawListener: GraphicOverlay.OnDrawListener? = null
     private var preview: CustomImageView? = null
     private var graphicOverlay: GraphicOverlay? = null
@@ -113,13 +112,13 @@ class MainActivity : AppCompatActivity() {
             preview?.rotation = 0f
 
             // Start the analysis process
-            mOnAnalyzeListener = object : Analyzer.OnAnalyzeListener<AnalyzeResult<Text?>> {
-                override fun onSuccess(result: AnalyzeResult<Text?>) {
+            mOnAnalyzeListener = object : Analyzer.OnAnalyzeListener<AnalyzeResult<OcrText?>> {
+                override fun onSuccess(result: AnalyzeResult<OcrText?>) {
                     // Set up the draw listener to handle post-draw actions
                     mOnDrawListener = object : GraphicOverlay.OnDrawListener {
                         override fun onDrawCompleted(bitmap: Bitmap) {
                             // Save to local storage after drawing is complete, if needed
-                            if (SpUtil.getInstance().getBoolean(Constants.KEY_PERSIST_DATA, true)) {
+                            if (SpUtil.getInstance().getBoolean(Constants.KEY_PERSIST_DATA, R.bool.default_persist_data)) {
                                 BitmapUtils.saveBitmapToStorage(applicationContext, bitmap)
                             }
                             bitmap.recycle()
@@ -153,7 +152,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             // Start the text recognition analysis
-            TextRecognitionAnalyzer(applicationContext, ChineseRecognizer()).analyze(
+            TextRecognitionAnalyzer.fromPreferences(applicationContext).analyze(
                 processedBitmap, 0, mOnAnalyzeListener!!
             )
         } else {

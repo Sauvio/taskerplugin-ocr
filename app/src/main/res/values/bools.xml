@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Single source of truth for the OCR preference defaults.
+
+  res/xml/ocr_preference.xml reads these through android:defaultValue, and the Kotlin call sites
+  read them through SpUtil.getBoolean(key, resId). Defining them here once keeps the settings
+  screen and the preprocessing code from drifting apart.
+-->
+<resources>
+    <bool name="default_grayscale">false</bool>
+    <bool name="default_contrast">false</bool>
+    <bool name="default_un_sharp_masking">false</bool>
+    <bool name="default_otsu_threshold">false</bool>
+    <bool name="default_find_skew_and_deskew">false</bool>
+    <bool name="default_adaptive_threshold">false</bool>
+    <bool name="default_persist_data">false</bool>
+
+    <!--
+      Unlike the preprocessing switches above, these two default to true: tiling and the Latin model
+      both add recall without altering the pixels ML Kit is given, and neither can produce a worse
+      reading than the Chinese model alone once TextMerger picks the better of the two. They do cost
+      time, which is why they are still switches.
+    -->
+    <bool name="default_tile_image">true</bool>
+    <bool name="default_recognize_latin">true</bool>
+</resources>

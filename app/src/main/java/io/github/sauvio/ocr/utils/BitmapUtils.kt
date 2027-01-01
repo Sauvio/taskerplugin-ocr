@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.googlecode.leptonica.android.AdaptiveMap
 import com.googlecode.leptonica.android.Binarize
@@ -17,6 +18,8 @@ import com.googlecode.leptonica.android.ReadFile
 import com.googlecode.leptonica.android.Rotate
 import com.googlecode.leptonica.android.Skew
 import com.googlecode.leptonica.android.WriteFile
+import io.github.sauvio.ocr.R
+import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
@@ -36,8 +39,29 @@ import javax.microedition.khronos.egl.EGLDisplay
 
 class BitmapUtils {
     companion object {
+        private const val TAG = "BitmapUtils"
+
         val EMPTY_RECT: Rect = Rect()
         var mMaxTextureSize: Int? = 0
+
+        /**
+         * Whether OpenCV's native side is usable in this process, loaded on first use.
+         *
+         * OpenCV's Java bindings do not load their own library: the static initializer of
+         * org.opencv.core.Core only reads version strings through native methods, so the very first
+         * OpenCV call fails with
+         * "UnsatisfiedLinkError: No implementation found for long org.opencv.core.Mat.n_Mat()".
+         * The only load this app had was MainActivity.onResume, and a Tasker-triggered run never
+         * shows a screen, so enabling Adaptive Threshold made every background action report that
+         * message through the plugin error channel. Loading here covers every entry point, and
+         * doing it lazily keeps it off the cost sheet for the five preprocessing steps that use
+         * leptonica, which registers its own natives.
+         */
+        private val openCvLoaded: Boolean by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            OpenCVLoader.initDebug().also { loaded ->
+                if (!loaded) Log.w(TAG, "OpenCV native library could not be loaded")
+            }
+        }
 
         @Throws(FileNotFoundException::class)
         fun writeBitmapToUri(
@@ -166,17 +190,36 @@ class BitmapUtils {
         }
 
 
+        /**
+         * Every fallback points at a <bool> resource that res/xml/ocr_preference.xml also refers
+         * to, so the settings screen and this pipeline cannot drift apart on a fresh install.
+         */
         fun preProcessBitmap(context: Context, bitmap: Bitmap): Bitmap {
             SpUtil.getInstance().init(context)
+            val grayscale = SpUtil.getInstance().getBoolean(Constants.KEY_GRAYSCALE, R.bool.default_grayscale)
+            val contrast = SpUtil.getInstance().getBoolean(Constants.KEY_CONTRAST, R.bool.default_contrast)
+            val unSharpMasking = SpUtil.getInstance().getBoolean(Constants.KEY_UN_SHARP_MASKING, R.bool.default_un_sharp_masking)
+            val otsuThreshold = SpUtil.getInstance().getBoolean(Constants.KEY_OTSU_THRESHOLD, R.bool.default_otsu_threshold)
+            val deskew = SpUtil.getInstance().getBoolean(Constants.KEY_FIND_SKEW_AND_DESKEW, R.bool.default_find_skew_and_deskew)
+            val adaptiveThreshold = SpUtil.getInstance().getBoolean(Constants.KEY_ADAPTIVE_THRESHOLD, R.bool.default_adaptive_threshold)
+
+            // Every step is opt-in. With none enabled the leptonica round trip below degenerates
+            // into an identity transform, so hand back the input instead of paying for a full
+            // bitmap copy plus a native encode/decode. Callers never draw into this bitmap
+            // directly (GraphicOverlay clones it before painting), so returning it is safe.
+            if (!grayscale && !contrast && !unSharpMasking && !otsuThreshold && !deskew && !adaptiveThreshold) {
+                return bitmap
+            }
+
             var processedBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, true)
             var pix = ReadFile.readBitmap(processedBitmap)
 
-            if(SpUtil.getInstance().getBoolean(Constants.KEY_GRAYSCALE, true)) {
+            if (grayscale) {
                 // grayscale
                 pix = Convert.convertTo8(pix)
             }
 
-            if (SpUtil.getInstance().getBoolean(Constants.KEY_CONTRAST, true)) {
+            if (contrast) {
                 // pix=AdaptiveMap.backgroundNormMorph(pix);
                 if(pix.depth != 8) {
                     // Requires an 8 bpp PIX image.
@@ -185,11 +228,11 @@ class BitmapUtils {
                 pix = AdaptiveMap.pixContrastNorm(pix)
             }
 
-            if (SpUtil.getInstance().getBoolean(Constants.KEY_UN_SHARP_MASKING, true)) {
+            if (unSharpMasking) {
                 pix = Enhance.unsharpMasking(pix)
             }
 
-            if (SpUtil.getInstance().getBoolean(Constants.KEY_OTSU_THRESHOLD, true)) {
+            if (otsuThreshold) {
                 if(pix.depth != 8) {
                     // Requires an 8 bpp PIX image.
                     pix = Convert.convertTo8(pix)
@@ -197,23 +240,26 @@ class BitmapUtils {
                 pix = Binarize.otsuAdaptiveThreshold(pix)
             }
 
-            if (SpUtil.getInstance().getBoolean(Constants.KEY_FIND_SKEW_AND_DESKEW, true)) {
+            if (deskew) {
                 val skewAngle = Skew.findSkew(pix)
                 pix = Rotate.rotate(pix, skewAngle)
             }
 
             processedBitmap = WriteFile.writeBitmap(pix)
-            if (SpUtil.getInstance().getBoolean(Constants.KEY_ADAPTIVE_THRESHOLD, true)) {
+            if (adaptiveThreshold) {
+                // Fail with something readable instead of letting the first Mat constructor throw
+                // the JNI "no implementation found" message a user cannot act on.
+                check(openCvLoaded) { "OpenCV native library is unavailable in this process" }
                 val maxValue = SpUtil.getInstance().getString(Constants.KEY_ADAPTIVE_THRESHOLD_MAX_VALUE,
-                    Constants.VALUE_ADAPTIVE_THRESHOLD_MAX_VALUE_DEFAULT)?.toDouble()
+                    R.string.value_adaptive_threshold_max_value_default)?.toDouble()
                 var adaptiveMethod = SpUtil.getInstance().getString(Constants.KEY_ADAPTIVE_THRESHOLD_METHOD,
-                    Constants.VALUE_ADAPTIVE_THRESHOLD_METHOD_DEFAULT)?.toInt()
+                    R.string.value_adaptive_threshold_method_default)?.toInt()
                 var thresholdType = SpUtil.getInstance().getString(Constants.KEY_ADAPTIVE_THRESHOLD_TYPE,
-                    Constants.VALUE_ADAPTIVE_THRESHOLD_TYPE_DEFAULT)?.toInt()
+                    R.string.value_adaptive_threshold_type_default)?.toInt()
                 var blockSize = SpUtil.getInstance().getString(Constants.KEY_ADAPTIVE_THRESHOLD_BLOCK_SIZE,
-                    Constants.VALUE_ADAPTIVE_THRESHOLD_BLOCK_SIZE_DEFAULT)?.toInt()
+                    R.string.value_adaptive_threshold_block_size_default)?.toInt()
                 var mean = SpUtil.getInstance().getString(Constants.KEY_ADAPTIVE_THRESHOLD_MEAN,
-                    Constants.VALUE_ADAPTIVE_THRESHOLD_MEAN_DEFAULT)?.toDouble()
+                    R.string.value_adaptive_threshold_mean_default)?.toDouble()
                 processedBitmap = applyAdaptiveThreshold(processedBitmap, maxValue!!,
                     adaptiveMethod!!, thresholdType!!, blockSize!!, mean!!)
             }

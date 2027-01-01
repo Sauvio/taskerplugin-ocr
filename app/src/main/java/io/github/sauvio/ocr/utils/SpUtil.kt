@@ -2,7 +2,9 @@ package io.github.sauvio.ocr.utils
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.BoolRes
 import androidx.annotation.Nullable
+import androidx.annotation.StringRes
 import androidx.preference.PreferenceManager
 
 /**
@@ -72,6 +74,7 @@ class SpUtil private constructor() {
     fun putFloat(key:String, value: Float) {
         val editor = mPref!!.edit()
         editor.putFloat(key, value)
+        editor.apply()
     }
 
     fun putBoolean(key: String, value: Boolean) {
@@ -84,8 +87,20 @@ class SpUtil private constructor() {
         return mPref!!.getBoolean(key, false)
     }
 
+    @Deprecated(
+        "A literal default duplicates what res/xml/ocr_preference.xml declares. " +
+                "Use getBoolean(key, @BoolRes defaultResId) and put the value in res/values/bools.xml."
+    )
     fun getBoolean(key: String, def: Boolean): Boolean {
         return mPref!!.getBoolean(key, def)
+    }
+
+    /**
+     * Same as [getBoolean] but takes the fallback from a <bool> resource, so the default value is
+     * declared once in res/values/bools.xml and shared with res/xml/ocr_preference.xml.
+     */
+    fun getBoolean(key: String, @BoolRes defaultResId: Int): Boolean {
+        return mPref!!.getBoolean(key, mContext!!.resources.getBoolean(defaultResId))
     }
 
     @Nullable
@@ -94,8 +109,21 @@ class SpUtil private constructor() {
     }
 
     @Nullable
+    @Deprecated(
+        "A literal default duplicates what res/xml/ocr_preference_adaptive_threshold.xml declares. " +
+                "Use getString(key, @StringRes defaultResId) and put the value in res/values/strings.xml."
+    )
     fun getString(key: String, def: String): String? {
     return mPref!!.getString(key, def)
+    }
+
+    /**
+     * Same as [getString] but takes the fallback from a string resource, so the default value is
+     * declared once in res/values/strings.xml and shared with the adaptive threshold preferences.
+     */
+    @Nullable
+    fun getString(key: String, @StringRes defaultResId: Int): String? {
+        return mPref!!.getString(key, mContext!!.getString(defaultResId))
     }
 
     fun getStringSet(key: String, def: Set<String>): Set<String>? {

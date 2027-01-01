@@ -3,8 +3,6 @@ package io.github.sauvio.ocr.tasker
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Point
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -12,7 +10,6 @@ import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
-import com.google.mlkit.vision.text.Text
 import com.joaomgcd.taskerpluginlibrary.config.TaskerPluginConfig
 import com.joaomgcd.taskerpluginlibrary.config.TaskerPluginConfigHelper
 import com.joaomgcd.taskerpluginlibrary.input.TaskerInput
@@ -39,7 +36,7 @@ import java.io.File
 
 class BackgroundWork: CoroutineScope by MainScope() {
     private var imageDrawer: ImageDrawer? = null
-    private var mOnAnalyzeListener: OnAnalyzeListener<AnalyzeResult<Text?>>? = null
+    private var mOnAnalyzeListener: OnAnalyzeListener<AnalyzeResult<OcrText?>>? = null
     private var mOnDrawListener: ImageDrawer.OnDrawListener? = null
     private val shouldGroupRecognizedTextInBlocks: Boolean = false
     private val showLanguageTag: Boolean = true
@@ -61,8 +58,8 @@ class BackgroundWork: CoroutineScope by MainScope() {
         val imageUri = FileProvider.getUriForFile(context, ImageFileProvider.authority(context), imageFile)
         val bitmap = BitmapUtils.getBitmapFromContentUri(context, imageUri!!)
         val processedBitmap = BitmapUtils.preProcessBitmap(context, bitmap)
-        mOnAnalyzeListener = object : OnAnalyzeListener<AnalyzeResult<Text?>> {
-            override fun onSuccess(result: AnalyzeResult<Text?>) {
+        mOnAnalyzeListener = object : OnAnalyzeListener<AnalyzeResult<OcrText?>> {
+            override fun onSuccess(result: AnalyzeResult<OcrText?>) {
 
                 val text = result.text
                 if ( text != null) {
@@ -76,7 +73,7 @@ class BackgroundWork: CoroutineScope by MainScope() {
                     }
                     */
 
-                    val coordinatesData = assembleCoordinatesData(result)
+                    val coordinatesData = coordinatesJson(result)
                     ocrResult = OCROutput(text.text, coordinatesData, convertTextToJson(text))
                     drawTextAndSaveImage(context, imageUri, text)
                     deferred.complete(ocrResult)
@@ -90,7 +87,7 @@ class BackgroundWork: CoroutineScope by MainScope() {
 
         launch {
             withContext(IO) {
-                TextRecognitionAnalyzer(context, ChineseRecognizer()).analyze(
+                TextRecognitionAnalyzer.fromPreferences(context).analyze(
                     processedBitmap,
                     0,
                     mOnAnalyzeListener!!
@@ -100,14 +97,14 @@ class BackgroundWork: CoroutineScope by MainScope() {
         return deferred
     }
 
-    private fun drawTextAndSaveImage(context: Context, imageUri: Uri, text: Text){
+    private fun drawTextAndSaveImage(context: Context, imageUri: Uri, text: OcrText){
         // Reload and process the selected image
         val bitmap = BitmapUtils.getBitmapFromContentUri(context, imageUri)
         // Set up the draw listener to handle post-draw actions
         mOnDrawListener = object : ImageDrawer.OnDrawListener {
             override fun onDrawCompleted(bitmap: Bitmap) {
                 // Save to local storage after drawing is complete, if needed
-                if (SpUtil.getInstance().getBoolean(Constants.KEY_PERSIST_DATA, true)) {
+                if (SpUtil.getInstance().getBoolean(Constants.KEY_PERSIST_DATA, R.bool.default_persist_data)) {
                     BitmapUtils.saveBitmapToStorage(context, bitmap)
                 }
                 bitmap.recycle()
@@ -134,19 +131,27 @@ class BackgroundWork: CoroutineScope by MainScope() {
     }
 
     /**
-     * Assemble the key-value information for the coordinates of each textBlock.
-     * @return JSON string. eg:[{"1":[151,33,154,72]},{"0":[151,33,171,67]},{"g":[176,44,196,72]}]
+     * Assemble the key-value information for every region the result can locate on its own.
+     *
+     * Regions rather than textBlocks: a block covers a whole paragraph and a line can cover several
+     * items that only the element level tells apart, so a caller that has to say where one of them sits
+     * cannot use either. See OcrRegions.
+     *
+     * internal so the instrumented granularity test asserts the string the Tasker variable really
+     * receives instead of a reimplementation of this loop.
+     *
+     * @return JSON string. eg:[{"12.30":[62,2057,191,2099]},{"12.31":[210,2057,320,2099]}]
      */
-    private fun assembleCoordinatesData(result: AnalyzeResult<Text?>): String {
+    internal fun coordinatesJson(result: AnalyzeResult<OcrText?>): String {
         val text = result.text ?: return ""
-        val jsonTextBlocks = JSONArray()
+        val jsonRegions = JSONArray()
 
-        for(textBlock in text.textBlocks) {
-            val jsonTextBlock = JSONObject()
-            jsonTextBlock.put(textBlock.text, JSONArray(rectToIntArray(textBlock.boundingBox)))
-            jsonTextBlocks.put(jsonTextBlock)
+        for (region in OcrRegions.of(text)) {
+            val jsonRegion = JSONObject()
+            jsonRegion.put(region.text, JSONArray(region.boundingBox.toIntArray()))
+            jsonRegions.put(jsonRegion)
         }
-        return jsonTextBlocks.toString()
+        return jsonRegions.toString()
     }
 
 
@@ -154,12 +159,12 @@ class BackgroundWork: CoroutineScope by MainScope() {
     /**
      * Converts a Text object, representing recognized text in an image, into a JSON string.
      *
-     * @see com.google.mlkit.vision.text.Text
-     * @param text The Text object to be converted to JSON.
-     * @return A JSON representation of the provided Text object. If the Text object is null or an exception
+     * @see OcrText
+     * @param text The OcrText object to be converted to JSON.
+     * @return A JSON representation of the provided OcrText object. If the OcrText object is null or an exception
      *         occurs during the conversion, an empty string ("") is returned.
      */
-    fun convertTextToJson(text: Text): String {
+    fun convertTextToJson(text: OcrText): String {
         return try {
             val jsonText = JSONObject()
             jsonText.put("text", text.text)
@@ -168,8 +173,8 @@ class BackgroundWork: CoroutineScope by MainScope() {
             for (textBlock in text.textBlocks) {
                 val jsonTextBlock = JSONObject()
                 jsonTextBlock.put("text", textBlock.text)
-                jsonTextBlock.put("boundingBox", JSONArray(rectToIntArray(textBlock.boundingBox)))
-                jsonTextBlock.put("cornerPoints", JSONArray(cornerPointsToIntArray(textBlock.cornerPoints)))
+                jsonTextBlock.put("boundingBox", JSONArray(textBlock.boundingBox.toIntArray()))
+                jsonTextBlock.put("cornerPoints", JSONArray(textBlock.cornerPoints.toIntArray()))
                 jsonTextBlock.put("recognizedLanguage", textBlock.recognizedLanguage)
 
                 val jsonLines = JSONArray()
@@ -177,8 +182,8 @@ class BackgroundWork: CoroutineScope by MainScope() {
                     val jsonLine = JSONObject()
                     jsonLine.put("recognizedLanguage", line.recognizedLanguage)
                     jsonLine.put("text", line.text)
-                    jsonLine.put("boundingBox", JSONArray(rectToIntArray(line.boundingBox).contentToString()))
-                    jsonLine.put("cornerPoints", JSONArray(cornerPointsToIntArray(line.cornerPoints).contentToString()))
+                    jsonLine.put("boundingBox", JSONArray(line.boundingBox.toIntArray().contentToString()))
+                    jsonLine.put("cornerPoints", JSONArray(line.cornerPoints.toIntArray().contentToString()))
                     jsonLine.put("confidence", line.confidence)
                     jsonLine.put("angle", line.angle)
 
@@ -187,8 +192,8 @@ class BackgroundWork: CoroutineScope by MainScope() {
                         val jsonElement = JSONObject()
                         jsonElement.put("recognizedLanguage", element.recognizedLanguage)
                         jsonElement.put("text", element.text)
-                        jsonElement.put("boundingBox", JSONArray(rectToIntArray(element.boundingBox).contentToString()))
-                        jsonElement.put("cornerPoints", JSONArray(cornerPointsToIntArray(line.cornerPoints).contentToString()))
+                        jsonElement.put("boundingBox", JSONArray(element.boundingBox.toIntArray().contentToString()))
+                        jsonElement.put("cornerPoints", JSONArray(element.cornerPoints.toIntArray().contentToString()))
                         jsonElement.put("confidence", element.confidence)
                         jsonElement.put("angle", element.angle)
 
@@ -197,8 +202,8 @@ class BackgroundWork: CoroutineScope by MainScope() {
                             val jsonSymbol = JSONObject()
                             jsonSymbol.put("recognizedLanguage", symbol.recognizedLanguage)
                             jsonSymbol.put("text", symbol.text)
-                            jsonSymbol.put("boundingBox", JSONArray(rectToIntArray(symbol.boundingBox).contentToString()))
-                            jsonSymbol.put("cornerPoints", JSONArray(cornerPointsToIntArray(symbol.cornerPoints).contentToString()))
+                            jsonSymbol.put("boundingBox", JSONArray(symbol.boundingBox.toIntArray().contentToString()))
+                            jsonSymbol.put("cornerPoints", JSONArray(symbol.cornerPoints.toIntArray().contentToString()))
                             jsonSymbol.put("confidence", symbol.confidence)
                             jsonSymbol.put("angle", symbol.angle)
                             jsonSymbols.put(jsonSymbol)
@@ -222,16 +227,6 @@ class BackgroundWork: CoroutineScope by MainScope() {
             e.printStackTrace()
             ""
         }
-    }
-
-    private fun rectToIntArray(rect: Rect?): IntArray {
-        return rect?.let {
-            intArrayOf(it.left, it.top, it.right, it.bottom)
-        } ?: intArrayOf()
-    }
-
-    private fun cornerPointsToIntArray(cornerPoints: Array<Point>?): IntArray {
-        return cornerPoints?.flatMap { listOf(it.x, it.y) }?.toIntArray() ?: intArrayOf()
     }
 }
 
