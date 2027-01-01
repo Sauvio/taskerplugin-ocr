@@ -1,5 +1,6 @@
 package io.github.sauvio.ocr
 
+import android.annotation.SuppressLint
 import android.app.Application
 import androidx.annotation.XmlRes
 import androidx.preference.PreferenceManager
@@ -22,6 +23,7 @@ class OcrApplication : Application() {
         persistDefaults(R.xml.ocr_preference_adaptive_threshold)
     }
 
+    @SuppressLint("RestrictedApi")
     private fun persistDefaults(@XmlRes preferencesResId: Int) {
         val manager = PreferenceManager(this)
         manager.inflateFromResource(this, preferencesResId, manager.createPreferenceScreen(this))
